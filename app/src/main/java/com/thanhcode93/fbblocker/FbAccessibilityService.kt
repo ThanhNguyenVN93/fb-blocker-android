@@ -58,12 +58,16 @@ class FbAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val reelsOn = Prefs.isReelsFeedBlocked(this)
         val friendOn = Prefs.isFriendSuggestBlocked(this)
-        if (!reelsOn && !friendOn) return
+        val adsOn = Prefs.isAdsBlocked(this)
+        if (!reelsOn && !friendOn && !adsOn) return
 
         val reelsKeywords = Prefs.getReelsKeywords(this)
         val friendKeywords = Prefs.getFriendKeywords(this)
+        val adKeywords = Prefs.getAdKeywords(this)
 
-        val hit = findFirstMatch(root, reelsOn, friendOn, reelsKeywords, friendKeywords)
+        val hit = findFirstMatch(
+            root, reelsOn, friendOn, adsOn, reelsKeywords, friendKeywords, adKeywords
+        )
         if (hit != null) {
             if (throttled()) return
             // Prefer Facebook's own "Close/Hide" button for this section (it genuinely
@@ -128,8 +132,10 @@ class FbAccessibilityService : AccessibilityService() {
         root: AccessibilityNodeInfo,
         reelsOn: Boolean,
         friendOn: Boolean,
+        adsOn: Boolean,
         reelsKeywords: List<String>,
-        friendKeywords: List<String>
+        friendKeywords: List<String>,
+        adKeywords: List<String>
     ): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
@@ -147,6 +153,7 @@ class FbAccessibilityService : AccessibilityService() {
             if (label.isNotBlank()) {
                 if (reelsOn && containsAny(label, reelsKeywords)) return node
                 if (friendOn && containsAny(label, friendKeywords)) return node
+                if (adsOn && containsAny(label, adKeywords)) return node
             }
 
             for (i in 0 until node.childCount) {

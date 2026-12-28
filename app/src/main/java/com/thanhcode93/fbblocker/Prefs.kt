@@ -12,8 +12,10 @@ object Prefs {
     private const val KEY_BLOCK_REELS_FEED = "block_reels_feed"
     private const val KEY_BLOCK_REELS_TAB = "block_reels_tab"
     private const val KEY_BLOCK_FRIEND_SUGGEST = "block_friend_suggest"
+    private const val KEY_BLOCK_ADS = "block_ads"
     private const val KEY_REELS_KEYWORDS = "reels_keywords"
     private const val KEY_FRIEND_KEYWORDS = "friend_keywords"
+    private const val KEY_AD_KEYWORDS = "ad_keywords"
 
     val DEFAULT_REELS_KEYWORDS = listOf(
         "Reels",
@@ -32,6 +34,14 @@ object Prefs {
         "Kết bạn"
     )
 
+    val DEFAULT_AD_KEYWORDS = listOf(
+        "Sponsored",
+        "Được tài trợ",
+        "Quảng cáo",
+        "Suggested post",
+        "Bài viết được đề xuất"
+    )
+
     private fun prefs(ctx: Context) =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -44,11 +54,21 @@ object Prefs {
     fun isFriendSuggestBlocked(ctx: Context) =
         prefs(ctx).getBoolean(KEY_BLOCK_FRIEND_SUGGEST, true)
 
-    fun setFlags(ctx: Context, reelsFeed: Boolean, reelsTab: Boolean, friendSuggest: Boolean) {
+    fun isAdsBlocked(ctx: Context) =
+        prefs(ctx).getBoolean(KEY_BLOCK_ADS, true)
+
+    fun setFlags(
+        ctx: Context,
+        reelsFeed: Boolean,
+        reelsTab: Boolean,
+        friendSuggest: Boolean,
+        ads: Boolean
+    ) {
         prefs(ctx).edit()
             .putBoolean(KEY_BLOCK_REELS_FEED, reelsFeed)
             .putBoolean(KEY_BLOCK_REELS_TAB, reelsTab)
             .putBoolean(KEY_BLOCK_FRIEND_SUGGEST, friendSuggest)
+            .putBoolean(KEY_BLOCK_ADS, ads)
             .apply()
     }
 
@@ -64,10 +84,17 @@ object Prefs {
         return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    fun setKeywords(ctx: Context, reelsRaw: String, friendRaw: String) {
+    fun getAdKeywords(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString(KEY_AD_KEYWORDS, null)
+            ?: return DEFAULT_AD_KEYWORDS
+        return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun setKeywords(ctx: Context, reelsRaw: String, friendRaw: String, adRaw: String) {
         prefs(ctx).edit()
             .putString(KEY_REELS_KEYWORDS, reelsRaw)
             .putString(KEY_FRIEND_KEYWORDS, friendRaw)
+            .putString(KEY_AD_KEYWORDS, adRaw)
             .apply()
     }
 }

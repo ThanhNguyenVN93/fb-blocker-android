@@ -58,6 +58,13 @@
             android:layout_marginTop="12dp"
             android:text="Tự động cuộn qua gợi ý kết bạn" />
 
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/swAds"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Tự động ẩn bài quảng cáo (Sponsored)" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
@@ -85,6 +92,19 @@
 
         <EditText
             android:id="@+id/etFriendKeywords"
+            android:layout_width="match_parent"
+            android:layout_height="100dp"
+            android:gravity="top"
+            android:inputType="textMultiLine" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Từ khoá nhận diện quảng cáo (mỗi dòng một từ):" />
+
+        <EditText
+            android:id="@+id/etAdKeywords"
             android:layout_width="match_parent"
             android:layout_height="100dp"
             android:gravity="top"

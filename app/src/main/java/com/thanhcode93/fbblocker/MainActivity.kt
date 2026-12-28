@@ -20,8 +20,10 @@ class MainActivity : AppCompatActivity() {
         binding.swReelsFeed.isChecked = Prefs.isReelsFeedBlocked(this)
         binding.swReelsTab.isChecked = Prefs.isReelsTabBlocked(this)
         binding.swFriendSuggest.isChecked = Prefs.isFriendSuggestBlocked(this)
+        binding.swAds.isChecked = Prefs.isAdsBlocked(this)
         binding.etReelsKeywords.setText(Prefs.getReelsKeywords(this).joinToString("\n"))
         binding.etFriendKeywords.setText(Prefs.getFriendKeywords(this).joinToString("\n"))
+        binding.etAdKeywords.setText(Prefs.getAdKeywords(this).joinToString("\n"))
 
         binding.btnOpenSettings.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -32,12 +34,14 @@ class MainActivity : AppCompatActivity() {
                 this,
                 binding.swReelsFeed.isChecked,
                 binding.swReelsTab.isChecked,
-                binding.swFriendSuggest.isChecked
+                binding.swFriendSuggest.isChecked,
+                binding.swAds.isChecked
             )
             Prefs.setKeywords(
                 this,
                 binding.etReelsKeywords.text.toString(),
-                binding.etFriendKeywords.text.toString()
+                binding.etFriendKeywords.text.toString(),
+                binding.etAdKeywords.text.toString()
             )
         }
     }
