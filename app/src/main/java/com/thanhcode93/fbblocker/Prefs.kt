@@ -40,7 +40,9 @@ object Prefs {
         "Được tài trợ",
         "Quảng cáo",
         "Suggested post",
-        "Bài viết được đề xuất"
+        "Bài viết được đề xuất",
+        "Shop now",
+        "Mua ngay"
     )
 
     val DEFAULT_TIKTOK_AD_KEYWORDS = listOf(

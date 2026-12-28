@@ -225,8 +225,14 @@ class FbAccessibilityService : AccessibilityService() {
                     }
                     val acted = if (closeButton != null) {
                         closeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    } else if (scrollNearestAncestor(hit)) {
+                        true
+                    } else if (adsOn && isInStoryViewer(root, hit)) {
+                        val swiped = performSwipeLeftGesture()
+                        DebugLog.log(this, "FB STORY_AD swipeLeft=$swiped")
+                        swiped
                     } else {
-                        scrollNearestAncestor(hit)
+                        false
                     }
                     if (acted) {
                         recordAction()
@@ -334,6 +340,97 @@ class FbAccessibilityService : AccessibilityService() {
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
                     DebugLog.log(this@FbAccessibilityService, "TT GESTURE cancelled")
+                }
+            },
+            null
+        )
+    }
+
+    /**
+     * Checks whether [hit] is inside a full-screen Facebook Story viewer (has a pager
+     * ancestor and no bottom navigation bar visible at the bottom of the screen).
+     */
+    private fun isInStoryViewer(root: AccessibilityNodeInfo, hit: AccessibilityNodeInfo): Boolean {
+        if (!hasPagerAncestor(hit)) return false
+        return !hasBottomNavBar(root)
+    }
+
+    private fun hasPagerAncestor(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node.parent
+        var hops = 0
+        while (current != null && hops < 15) {
+            val className = current.className?.toString()?.lowercase() ?: ""
+            val isPager = className.contains("pager")
+            val next = current.parent
+            safeRecycle(current)
+            if (isPager) {
+                safeRecycle(next)
+                return true
+            }
+            current = next
+            hops++
+        }
+        safeRecycle(current)
+        return false
+    }
+
+    private fun hasBottomNavBar(root: AccessibilityNodeInfo): Boolean {
+        val dm = resources?.displayMetrics ?: return false
+        val bottomThreshold = (dm.heightPixels * 0.85f).toInt()
+        val bounds = android.graphics.Rect()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var scanned = 0
+        while (queue.isNotEmpty() && scanned < 250) {
+            val node = queue.poll() ?: continue
+            scanned++
+            val label = node.contentDescription?.toString() ?: node.text?.toString()
+            if (label != null && (matchesKeyword(label, "Home") || matchesKeyword(label, "Reels") ||
+                    matchesKeyword(label, "Trang chủ") || matchesKeyword(label, "Menu"))
+            ) {
+                node.getBoundsInScreen(bounds)
+                if (bounds.top >= bottomThreshold) {
+                    if (node !== root) safeRecycle(node)
+                    while (queue.isNotEmpty()) {
+                        val rem = queue.poll()
+                        if (rem !== root) safeRecycle(rem)
+                    }
+                    return true
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+            if (node !== root) safeRecycle(node)
+        }
+        while (queue.isNotEmpty()) {
+            val rem = queue.poll()
+            if (rem !== root) safeRecycle(rem)
+        }
+        return false
+    }
+
+    /** Dispatches a horizontal swipe-left gesture to skip a Facebook Story ad. */
+    private fun performSwipeLeftGesture(): Boolean {
+        val dm = resources?.displayMetrics ?: return false
+        val y = dm.heightPixels * 0.50f
+        val startX = dm.widthPixels * 0.82f
+        val endX = dm.widthPixels * 0.18f
+        val path = Path().apply {
+            moveTo(startX, y)
+            lineTo(endX, y)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 220L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    DebugLog.log(this@FbAccessibilityService, "FB STORY_GESTURE completed")
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    DebugLog.log(this@FbAccessibilityService, "FB STORY_GESTURE cancelled")
                 }
             },
             null
