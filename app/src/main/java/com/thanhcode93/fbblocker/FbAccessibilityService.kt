@@ -187,7 +187,7 @@ class FbAccessibilityService : AccessibilityService() {
             // removes the whole block) over scrolling, which can land on a nested
             // horizontal carousel inside the block and just slide its thumbnails sideways
             // while the section itself stays fully visible.
-            val closeButton = findCloseButtonNear(hit)
+            val closeButton = findCloseButtonNear(hit)?.takeIf { isNearOnScreen(hit, it) }
             val acted = if (closeButton != null) {
                 closeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } else {
@@ -195,6 +195,30 @@ class FbAccessibilityService : AccessibilityService() {
             }
             Log.d(TAG, "Match found, usedCloseButton=${closeButton != null}, acted=$acted")
         }
+    }
+
+    /**
+     * Sanity check so climbing up 6 ancestor levels (findCloseButtonNear) can't grab a
+     * "Close/Hide" button that actually belongs to a completely different, unrelated post
+     * that just happens to share a distant common ancestor in the feed's view tree. A
+     * button that truly belongs to the matched module/post sits right next to it on screen
+     * (same card); one that's a large fraction of the screen height away is almost
+     * certainly a different item that got swept up by the broad ancestor search.
+     */
+    private fun isNearOnScreen(matchNode: AccessibilityNodeInfo, button: AccessibilityNodeInfo): Boolean {
+        val matchBounds = android.graphics.Rect()
+        val buttonBounds = android.graphics.Rect()
+        matchNode.getBoundsInScreen(matchBounds)
+        button.getBoundsInScreen(buttonBounds)
+
+        val screenHeight = resources?.displayMetrics?.heightPixels ?: 1920
+        val verticalDistance = kotlin.math.abs(matchBounds.centerY() - buttonBounds.centerY())
+        val tooFar = verticalDistance > screenHeight / 2
+
+        if (tooFar) {
+            Log.d(TAG, "Close button too far from match ($verticalDistance px) — refusing to click it")
+        }
+        return !tooFar
     }
 
     private val closeButtonLabels = listOf("Close", "Đóng", "Hide", "Ẩn", "Remove", "Dismiss")
