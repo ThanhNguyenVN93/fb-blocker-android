@@ -29,9 +29,7 @@ object Prefs {
         "Những người bạn có thể biết",
         "Có thể bạn biết",
         "Gợi ý kết bạn",
-        "Suggested for you",
-        "Add Friend",
-        "Kết bạn"
+        "Suggested for you"
     )
 
     val DEFAULT_AD_KEYWORDS = listOf(

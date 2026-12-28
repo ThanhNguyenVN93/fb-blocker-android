@@ -30,6 +30,7 @@ class FbAccessibilityService : AccessibilityService() {
         private const val TAG = "FbBlocker"
         private const val MONITORED_PACKAGES_PREFIX = "com.facebook."
         private const val MIN_ACTION_INTERVAL_MS = 700L
+        private const val MIN_SCAN_INTERVAL_MS = 200L
         private const val MAX_NODES_TO_SCAN = 1200
 
         /**
@@ -48,6 +49,7 @@ class FbAccessibilityService : AccessibilityService() {
     }
 
     private var lastActionAtMs = 0L
+    private var lastScanAtMs = 0L
 
     /**
      * Called by Android the moment the system actually turns this service ON — whether the
@@ -136,64 +138,87 @@ class FbAccessibilityService : AccessibilityService() {
     private fun handleClick(event: AccessibilityEvent) {
         if (!Prefs.isReelsTabBlocked(this)) return
 
-        val candidates = listOfNotNull(
-            event.text?.joinToString(" "),
-            event.contentDescription?.toString(),
-            event.source?.text?.toString(),
-            event.source?.contentDescription?.toString()
-        )
+        val source = event.source
+        try {
+            val candidates = listOfNotNull(
+                event.text?.joinToString(" "),
+                event.contentDescription?.toString(),
+                source?.text?.toString(),
+                source?.contentDescription?.toString()
+            )
 
-        if (candidates.any { matchesKeyword(it, "Reels") }) {
-            if (throttled()) return
-            Log.d(TAG, "Reels tab tapped -> back ($candidates)")
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            if (candidates.any { matchesKeyword(it, "Reels") }) {
+                if (isActionThrottled()) return
+                recordAction()
+                Log.d(TAG, "Reels tab tapped -> back ($candidates)")
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+        } finally {
+            safeRecycle(source)
         }
     }
 
     /** Walks the visible node tree; if a target block is found, scroll (or back) past it. */
     private fun scanAndSkip() {
-        val root = rootInActiveWindow ?: return
+        if (isActionThrottled() || isScanThrottled()) return
 
-        // Click-event detection (handleClick) is unreliable: some OEM ROMs / FB builds
-        // don't fire a usable click event for the bottom-nav icon, or the "Reels" label
-        // lives on a CHILD view, not the clicked node itself, so the old check silently
-        // missed it. This is a much sturdier, state-based check instead: whenever the
-        // screen content changes, look for whichever bottom-nav tab is currently marked
-        // "selected" — if its label is "Reels", we are now ON the Reels tab, so just
-        // press Back immediately, regardless of whether/how the click was detected.
-        if (Prefs.isReelsTabBlocked(this) && isReelsTabSelected(root)) {
-            if (!throttled()) {
+        val root = rootInActiveWindow ?: return
+        try {
+            // Click-event detection (handleClick) is unreliable: some OEM ROMs / FB builds
+            // don't fire a usable click event for the bottom-nav icon, or the "Reels" label
+            // lives on a CHILD view, not the clicked node itself, so the old check silently
+            // missed it. This is a much sturdier, state-based check instead: whenever the
+            // screen content changes, look for whichever bottom-nav tab is currently marked
+            // "selected" — if its label is "Reels", we are now ON the Reels tab, so just
+            // press Back immediately, regardless of whether/how the click was detected.
+            if (Prefs.isReelsTabBlocked(this) && isReelsTabSelected(root)) {
+                recordAction()
                 Log.d(TAG, "Reels tab is the active tab -> back")
                 performGlobalAction(GLOBAL_ACTION_BACK)
+                return
             }
-            return
-        }
 
-        val reelsOn = Prefs.isReelsFeedBlocked(this)
-        val friendOn = Prefs.isFriendSuggestBlocked(this)
-        val adsOn = Prefs.isAdsBlocked(this)
-        if (!reelsOn && !friendOn && !adsOn) return
+            val reelsOn = Prefs.isReelsFeedBlocked(this)
+            val friendOn = Prefs.isFriendSuggestBlocked(this)
+            val adsOn = Prefs.isAdsBlocked(this)
+            if (!reelsOn && !friendOn && !adsOn) return
 
-        val reelsKeywords = Prefs.getReelsKeywords(this)
-        val friendKeywords = Prefs.getFriendKeywords(this)
-        val adKeywords = Prefs.getAdKeywords(this)
+            val reelsKeywords = Prefs.getReelsKeywords(this)
+            val friendKeywords = Prefs.getFriendKeywords(this)
+            val adKeywords = Prefs.getAdKeywords(this)
 
-        val hit = findFirstMatch(
-            root, reelsOn, friendOn, adsOn, reelsKeywords, friendKeywords, adKeywords
-        )
-        if (hit != null) {
-            if (throttled()) return
-            // Prefer Facebook's own "Close/Hide" button for this section (it genuinely
-            // removes the whole block) over scrolling, which can land on a nested
-            // horizontal carousel inside the block and just slide its thumbnails sideways
-            // while the section itself stays fully visible.
-            val closeButton = findCloseButtonNear(hit)?.takeIf { isNearOnScreen(hit, it) }
-            val acted = if (closeButton != null) {
-                closeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            } else {
-                scrollNearestAncestor(hit)
+            val hit = findFirstMatch(
+                root, reelsOn, friendOn, adsOn, reelsKeywords, friendKeywords, adKeywords
+            )
+            if (hit != null) {
+                var closeButton: AccessibilityNodeInfo? = null
+                try {
+                    // Prefer Facebook's own "Close/Hide" button for this section (it genuinely
+                    // removes the whole block) over scrolling, which can land on a nested
+                    // horizontal carousel inside the block and just slide its thumbnails sideways
+                    // while the section itself stays fully visible.
+                    val candidate = findCloseButtonNear(hit)
+                    if (candidate != null && isNearOnScreen(hit, candidate)) {
+                        closeButton = candidate
+                    } else {
+                        safeRecycle(candidate)
+                    }
+                    val acted = if (closeButton != null) {
+                        closeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    } else {
+                        scrollNearestAncestor(hit)
+                    }
+                    if (acted) {
+                        recordAction()
+                    }
+                    Log.d(TAG, "Match found, usedCloseButton=${closeButton != null}, acted=$acted")
+                } finally {
+                    safeRecycle(closeButton)
+                    if (hit !== root) safeRecycle(hit)
+                }
             }
-            Log.d(TAG, "Match found, usedCloseButton=${closeButton != null}, acted=$acted")
+        } finally {
+            safeRecycle(root)
         }
     }
 
@@ -211,9 +236,11 @@ class FbAccessibilityService : AccessibilityService() {
         matchNode.getBoundsInScreen(matchBounds)
         button.getBoundsInScreen(buttonBounds)
 
+        if (buttonBounds.width() <= 0 || buttonBounds.height() <= 0) return false
+
         val screenHeight = resources?.displayMetrics?.heightPixels ?: 1920
         val verticalDistance = kotlin.math.abs(matchBounds.centerY() - buttonBounds.centerY())
-        val tooFar = verticalDistance > screenHeight / 2
+        val tooFar = verticalDistance > screenHeight / 3
 
         if (tooFar) {
             Log.d(TAG, "Close button too far from match ($verticalDistance px) — refusing to click it")
@@ -221,7 +248,11 @@ class FbAccessibilityService : AccessibilityService() {
         return !tooFar
     }
 
-    private val closeButtonLabels = listOf("Close", "Đóng", "Hide", "Ẩn", "Remove", "Dismiss")
+    private val exactCloseButtonLabels = setOf(
+        "close", "dong", "hide", "an", "remove", "dismiss",
+        "hide post", "an bai viet", "hide ad", "an quang cao",
+        "hide all", "an tat ca"
+    )
 
     /**
      * Facebook puts a "Close"/"X" control on most dismissible feed modules (Reels carousel,
@@ -234,34 +265,61 @@ class FbAccessibilityService : AccessibilityService() {
         var hops = 0
         while (container != null && hops < 6) {
             val found = searchForCloseButton(container, 0)
-            if (found != null) return found
-            container = container.parent
+            if (found != null) {
+                if (container !== matchNode) safeRecycle(container)
+                return found
+            }
+            val nextParent = container.parent
+            if (container !== matchNode) safeRecycle(container)
+            container = nextParent
             hops++
         }
+        if (container != null && container !== matchNode) safeRecycle(container)
         return null
     }
 
     private fun searchForCloseButton(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
         if (depth > 8) return null
         val desc = node.contentDescription?.toString()
-        if (node.isClickable && desc != null &&
-            closeButtonLabels.any { desc.equals(it, ignoreCase = true) || desc.contains(it, ignoreCase = true) }
-        ) {
+        if (node.isClickable && desc != null && normalize(desc.trim()) in exactCloseButtonLabels) {
             return node
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             val res = searchForCloseButton(child, depth + 1)
-            if (res != null) return res
+            if (res != null) {
+                if (child !== res) safeRecycle(child)
+                return res
+            }
+            safeRecycle(child)
         }
         return null
     }
 
-    private fun throttled(): Boolean {
+    private fun isActionThrottled(): Boolean {
+        return System.currentTimeMillis() - lastActionAtMs < MIN_ACTION_INTERVAL_MS
+    }
+
+    private fun recordAction() {
+        lastActionAtMs = System.currentTimeMillis()
+    }
+
+    private fun isScanThrottled(): Boolean {
         val now = System.currentTimeMillis()
-        if (now - lastActionAtMs < MIN_ACTION_INTERVAL_MS) return true
-        lastActionAtMs = now
+        if (now - lastScanAtMs < MIN_SCAN_INTERVAL_MS) return true
+        lastScanAtMs = now
         return false
+    }
+
+    @Suppress("DEPRECATION")
+    private fun safeRecycle(node: AccessibilityNodeInfo?) {
+        if (node != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            try {
+                node.recycle()
+            } catch (_: IllegalStateException) {
+                // Already recycled.
+            }
+        }
     }
 
     /** Breadth-first search bounded by MAX_NODES_TO_SCAN to avoid jank on huge trees. */
@@ -290,13 +348,27 @@ class FbAccessibilityService : AccessibilityService() {
             val text = node.text?.toString()
             val desc = node.contentDescription?.toString()
 
-            if (reelsOn && (matchesAny(text, reelsKeywords) || matchesAny(desc, reelsKeywords))) return node
-            if (friendOn && (matchesAny(text, friendKeywords) || matchesAny(desc, friendKeywords))) return node
-            if (adsOn && (matchesAny(text, adKeywords) || matchesAny(desc, adKeywords))) return node
+            val matched =
+                (reelsOn && (matchesAny(text, reelsKeywords) || matchesAny(desc, reelsKeywords))) ||
+                (friendOn && (matchesAny(text, friendKeywords) || matchesAny(desc, friendKeywords))) ||
+                (adsOn && (matchesAny(text, adKeywords) || matchesAny(desc, adKeywords)))
+
+            if (matched) {
+                while (queue.isNotEmpty()) {
+                    val remaining = queue.poll()
+                    if (remaining !== root) safeRecycle(remaining)
+                }
+                return node
+            }
 
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { queue.add(it) }
             }
+            if (node !== root) safeRecycle(node)
+        }
+        while (queue.isNotEmpty()) {
+            val remaining = queue.poll()
+            if (remaining !== root) safeRecycle(remaining)
         }
         return null
     }
@@ -321,13 +393,19 @@ class FbAccessibilityService : AccessibilityService() {
                 val className = current.className?.toString()?.lowercase() ?: ""
                 if (unsafeScrollableClassFragments.any { className.contains(it) }) {
                     Log.d(TAG, "Refusing to scroll unsafe container: $className")
+                    if (current !== node) safeRecycle(current)
                     return false
                 }
-                return current.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                val scrolled = current.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                if (current !== node) safeRecycle(current)
+                return scrolled
             }
-            current = current.parent
+            val nextParent = current.parent
+            if (current !== node) safeRecycle(current)
+            current = nextParent
             hops++
         }
+        if (current != null && current !== node) safeRecycle(current)
         return false
     }
 
@@ -345,11 +423,21 @@ class FbAccessibilityService : AccessibilityService() {
             val node = queue.poll() ?: continue
             scanned++
             if (node.isSelected && labelOrChildLabelMatches(node, "Reels")) {
+                if (node !== root) safeRecycle(node)
+                while (queue.isNotEmpty()) {
+                    val remaining = queue.poll()
+                    if (remaining !== root) safeRecycle(remaining)
+                }
                 return true
             }
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { queue.add(it) }
             }
+            if (node !== root) safeRecycle(node)
+        }
+        while (queue.isNotEmpty()) {
+            val remaining = queue.poll()
+            if (remaining !== root) safeRecycle(remaining)
         }
         return false
     }
@@ -362,11 +450,10 @@ class FbAccessibilityService : AccessibilityService() {
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (matchesKeyword(child.text?.toString(), keyword) ||
+            val matched = matchesKeyword(child.text?.toString(), keyword) ||
                 matchesKeyword(child.contentDescription?.toString(), keyword)
-            ) {
-                return true
-            }
+            safeRecycle(child)
+            if (matched) return true
         }
         return false
     }
