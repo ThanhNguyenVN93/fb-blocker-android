@@ -38,6 +38,7 @@ class FbAccessibilityService : AccessibilityService() {
         private const val MIN_ACTION_INTERVAL_MS = 700L
         private const val MIN_TIKTOK_ACTION_INTERVAL_MS = 1100L
         private const val MIN_SCAN_INTERVAL_MS = 200L
+        private const val MIN_TIKTOK_DUMP_INTERVAL_MS = 2500L
         private const val MAX_NODES_TO_SCAN = 1200
 
         /**
@@ -57,6 +58,7 @@ class FbAccessibilityService : AccessibilityService() {
 
     private var lastActionAtMs = 0L
     private var lastScanAtMs = 0L
+    private var lastTikTokDumpAtMs = 0L
 
     /**
      * Called by Android the moment the system actually turns this service ON — whether the
@@ -73,12 +75,14 @@ class FbAccessibilityService : AccessibilityService() {
      */
     override fun onServiceConnected() {
         super.onServiceConnected()
+        DebugLog.log(this, "SERVICE connected")
         showStatusToast("FB Blocker: Đã bật")
         showStatusNotification("FB Blocker: Đã bật")
     }
 
     /** Called when the system turns this service OFF (Settings toggle or the shortcut). */
     override fun onUnbind(intent: Intent?): Boolean {
+        DebugLog.log(this, "SERVICE unbound")
         showStatusToast("FB Blocker: Đã tắt")
         showStatusNotification("FB Blocker: Đã tắt")
         return super.onUnbind(intent)
@@ -257,16 +261,51 @@ class FbAccessibilityService : AccessibilityService() {
                 adKeywords = adKeywords
             )
             if (hit != null) {
+                val hitText = hit.text?.toString()?.take(40)
+                val hitDesc = hit.contentDescription?.toString()?.take(40)
                 if (hit !== root) safeRecycle(hit)
                 val dispatched = performSwipeUpGesture()
                 if (dispatched) {
                     recordAction()
                 }
+                DebugLog.log(this, "TT HIT text=\"$hitText\" desc=\"$hitDesc\" swipe=$dispatched")
                 Log.d(TAG, "TikTok ad match found, swipeDispatched=$dispatched")
+            } else if (Prefs.isDebugLogEnabled(this)) {
+                val now = System.currentTimeMillis()
+                if (now - lastTikTokDumpAtMs >= MIN_TIKTOK_DUMP_INTERVAL_MS) {
+                    lastTikTokDumpAtMs = now
+                    val samples = collectNodeSamples(root, limit = 20)
+                    DebugLog.log(this, "TT NO_HIT samples=[${samples.joinToString(" | ")}]")
+                }
             }
         } finally {
             safeRecycle(root)
         }
+    }
+
+    /** Collects short distinct text/desc snippets from the tree for on-device debugging. */
+    private fun collectNodeSamples(root: AccessibilityNodeInfo, limit: Int): List<String> {
+        val out = LinkedHashSet<String>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var scanned = 0
+        while (queue.isNotEmpty() && scanned < 300 && out.size < limit) {
+            val node = queue.poll() ?: continue
+            scanned++
+            val t = node.text?.toString()?.trim()
+            val d = node.contentDescription?.toString()?.trim()
+            if (!t.isNullOrEmpty() && t.length <= 50) out.add("T:$t")
+            if (!d.isNullOrEmpty() && d.length <= 50) out.add("D:$d")
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+            if (node !== root) safeRecycle(node)
+        }
+        while (queue.isNotEmpty()) {
+            val rem = queue.poll()
+            if (rem !== root) safeRecycle(rem)
+        }
+        return out.toList()
     }
 
     /** Dispatches a vertical swipe-up gesture to advance past a TikTok video. */
@@ -281,7 +320,19 @@ class FbAccessibilityService : AccessibilityService() {
         }
         val stroke = GestureDescription.StrokeDescription(path, 0L, 260L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return dispatchGesture(gesture, null, null)
+        return dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    DebugLog.log(this@FbAccessibilityService, "TT GESTURE completed")
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    DebugLog.log(this@FbAccessibilityService, "TT GESTURE cancelled")
+                }
+            },
+            null
+        )
     }
 
     /**

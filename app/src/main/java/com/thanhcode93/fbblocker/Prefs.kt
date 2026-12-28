@@ -14,6 +14,7 @@ object Prefs {
     private const val KEY_BLOCK_FRIEND_SUGGEST = "block_friend_suggest"
     private const val KEY_BLOCK_ADS = "block_ads"
     private const val KEY_BLOCK_TIKTOK_ADS = "block_tiktok_ads"
+    private const val KEY_DEBUG_LOG_ENABLED = "debug_log_enabled"
     private const val KEY_REELS_KEYWORDS = "reels_keywords"
     private const val KEY_FRIEND_KEYWORDS = "friend_keywords"
     private const val KEY_AD_KEYWORDS = "ad_keywords"
@@ -69,13 +70,17 @@ object Prefs {
     fun isTikTokAdsBlocked(ctx: Context) =
         prefs(ctx).getBoolean(KEY_BLOCK_TIKTOK_ADS, true)
 
+    fun isDebugLogEnabled(ctx: Context) =
+        prefs(ctx).getBoolean(KEY_DEBUG_LOG_ENABLED, true)
+
     fun setFlags(
         ctx: Context,
         reelsFeed: Boolean,
         reelsTab: Boolean,
         friendSuggest: Boolean,
         ads: Boolean,
-        tiktokAds: Boolean
+        tiktokAds: Boolean,
+        debugLog: Boolean
     ) {
         prefs(ctx).edit()
             .putBoolean(KEY_BLOCK_REELS_FEED, reelsFeed)
@@ -83,6 +88,7 @@ object Prefs {
             .putBoolean(KEY_BLOCK_FRIEND_SUGGEST, friendSuggest)
             .putBoolean(KEY_BLOCK_ADS, ads)
             .putBoolean(KEY_BLOCK_TIKTOK_ADS, tiktokAds)
+            .putBoolean(KEY_DEBUG_LOG_ENABLED, debugLog)
             .apply()
     }
 

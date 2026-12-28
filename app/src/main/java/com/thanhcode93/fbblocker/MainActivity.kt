@@ -2,6 +2,8 @@ package com.thanhcode93.fbblocker
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,6 +41,7 @@ class MainActivity : AppCompatActivity() {
         binding.swFriendSuggest.isChecked = Prefs.isFriendSuggestBlocked(this)
         binding.swAds.isChecked = Prefs.isAdsBlocked(this)
         binding.swTikTokAds.isChecked = Prefs.isTikTokAdsBlocked(this)
+        binding.swDebugLog.isChecked = Prefs.isDebugLogEnabled(this)
         binding.etReelsKeywords.setText(Prefs.getReelsKeywords(this).joinToString("\n"))
         binding.etFriendKeywords.setText(Prefs.getFriendKeywords(this).joinToString("\n"))
         binding.etAdKeywords.setText(Prefs.getAdKeywords(this).joinToString("\n"))
@@ -55,7 +58,8 @@ class MainActivity : AppCompatActivity() {
                 binding.swReelsTab.isChecked,
                 binding.swFriendSuggest.isChecked,
                 binding.swAds.isChecked,
-                binding.swTikTokAds.isChecked
+                binding.swTikTokAds.isChecked,
+                binding.swDebugLog.isChecked
             )
             Prefs.setKeywords(
                 this,
@@ -66,11 +70,33 @@ class MainActivity : AppCompatActivity() {
             )
             Toast.makeText(this, "Đã lưu cài đặt", Toast.LENGTH_SHORT).show()
         }
+
+        binding.btnRefreshLog.setOnClickListener {
+            refreshLogView()
+        }
+
+        binding.btnCopyLog.setOnClickListener {
+            val logText = DebugLog.readAll(this)
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("FBBlocker Log", logText))
+            Toast.makeText(this, "Đã copy log", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnClearLog.setOnClickListener {
+            DebugLog.clear(this)
+            refreshLogView()
+            Toast.makeText(this, "Đã xóa log", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         updateStatus()
+        refreshLogView()
+    }
+
+    private fun refreshLogView() {
+        binding.tvDebugLog.text = DebugLog.readAll(this)
     }
 
     private fun updateStatus() {
