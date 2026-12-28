@@ -1,0 +1,141 @@
+package com.thanhcode93.fbblocker
+
+import android.accessibilityservice.AccessibilityService
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.text.Normalizer
+import java.util.ArrayDeque
+
+/**
+ * Reads the on-screen content of the Facebook app (via the Accessibility API) and:
+ *  - auto-scrolls past feed items that look like Reels or "People You May Know" blocks
+ *  - auto-presses Back if the user opens the full-screen Reels tab/player
+ *
+ * This does NOT modify the Facebook app. It only reacts to what is already drawn on
+ * screen, the same way a screen reader would. Facebook changes its UI text/labels from
+ * time to time, so the keyword lists are editable from the app's main screen instead of
+ * being hard-coded only.
+ */
+class FbAccessibilityService : AccessibilityService() {
+
+    companion object {
+        private const val TAG = "FbBlocker"
+        private const val MONITORED_PACKAGES_PREFIX = "com.facebook."
+        private const val MIN_ACTION_INTERVAL_MS = 700L
+        private const val MAX_NODES_TO_SCAN = 1200
+    }
+
+    private var lastActionAtMs = 0L
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString() ?: return
+        if (!pkg.startsWith(MONITORED_PACKAGES_PREFIX)) return
+
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> handleClick(event)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> scanAndSkip()
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    /** If the user just tapped the bottom-nav "Reels" tab, bounce them straight back out. */
+    private fun handleClick(event: AccessibilityEvent) {
+        if (!Prefs.isReelsTabBlocked(this)) return
+        val text = event.text?.joinToString(" ") ?: return
+        if (containsAny(text, listOf("Reels"))) {
+            if (throttled()) return
+            Log.d(TAG, "Reels tab tapped -> back")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+        }
+    }
+
+    /** Walks the visible node tree; if a target block is found, scroll (or back) past it. */
+    private fun scanAndSkip() {
+        val root = rootInActiveWindow ?: return
+        val reelsOn = Prefs.isReelsFeedBlocked(this)
+        val friendOn = Prefs.isFriendSuggestBlocked(this)
+        if (!reelsOn && !friendOn) return
+
+        val reelsKeywords = Prefs.getReelsKeywords(this)
+        val friendKeywords = Prefs.getFriendKeywords(this)
+
+        val hit = findFirstMatch(root, reelsOn, friendOn, reelsKeywords, friendKeywords)
+        if (hit != null) {
+            if (throttled()) return
+            val scrolled = scrollNearestAncestor(hit)
+            Log.d(TAG, "Match found, scrolled=$scrolled")
+        }
+    }
+
+    private fun throttled(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastActionAtMs < MIN_ACTION_INTERVAL_MS) return true
+        lastActionAtMs = now
+        return false
+    }
+
+    /** Breadth-first search bounded by MAX_NODES_TO_SCAN to avoid jank on huge trees. */
+    private fun findFirstMatch(
+        root: AccessibilityNodeInfo,
+        reelsOn: Boolean,
+        friendOn: Boolean,
+        reelsKeywords: List<String>,
+        friendKeywords: List<String>
+    ): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var scanned = 0
+
+        while (queue.isNotEmpty() && scanned < MAX_NODES_TO_SCAN) {
+            val node = queue.poll() ?: continue
+            scanned++
+
+            val label = buildString {
+                node.text?.let { append(it).append(' ') }
+                node.contentDescription?.let { append(it) }
+            }
+
+            if (label.isNotBlank()) {
+                if (reelsOn && containsAny(label, reelsKeywords)) return node
+                if (friendOn && containsAny(label, friendKeywords)) return node
+            }
+
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
+
+    /** Walks up from the matched node to find a scrollable container and scroll it forward. */
+    private fun scrollNearestAncestor(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var hops = 0
+        while (current != null && hops < 15) {
+            if (current.isScrollable) {
+                return current.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            }
+            current = current.parent
+            hops++
+        }
+        return false
+    }
+
+    private fun containsAny(haystack: String, needles: List<String>): Boolean {
+        val normalizedHaystack = normalize(haystack)
+        return needles.any { needle ->
+            needle.isNotBlank() && normalizedHaystack.contains(normalize(needle))
+        }
+    }
+
+    /** Lower-cases and strips Vietnamese diacritics so "Có thể bạn biết" ~ "co the ban biet". */
+    private fun normalize(input: String): String {
+        val lower = input.lowercase()
+        val decomposed = Normalizer.normalize(lower, Normalizer.Form.NFD)
+        return decomposed.replace(Regex("\\p{Mn}+"), "")
+    }
+}
