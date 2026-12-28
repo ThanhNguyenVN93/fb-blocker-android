@@ -44,12 +44,14 @@ object Prefs {
     )
 
     val DEFAULT_TIKTOK_AD_KEYWORDS = listOf(
+        "Ad",
         "Sponsored",
         "Được tài trợ",
         "Quảng cáo",
         "Promoted",
         "Paid partnership",
-        "Quan hệ đối tác trả phí"
+        "Quan hệ đối tác trả phí",
+        "Slide left to learn more"
     )
 
     private fun prefs(ctx: Context) =

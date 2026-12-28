@@ -263,12 +263,17 @@ class FbAccessibilityService : AccessibilityService() {
             if (hit != null) {
                 val hitText = hit.text?.toString()?.take(40)
                 val hitDesc = hit.contentDescription?.toString()?.take(40)
+                val hitBounds = android.graphics.Rect().also { hit.getBoundsInScreen(it) }
+                val vis = hit.isVisibleToUser
                 if (hit !== root) safeRecycle(hit)
                 val dispatched = performSwipeUpGesture()
                 if (dispatched) {
                     recordAction()
                 }
-                DebugLog.log(this, "TT HIT text=\"$hitText\" desc=\"$hitDesc\" swipe=$dispatched")
+                DebugLog.log(
+                    this,
+                    "TT HIT text=\"$hitText\" desc=\"$hitDesc\" vis=$vis bounds=${hitBounds.toShortString()} swipe=$dispatched"
+                )
                 Log.d(TAG, "TikTok ad match found, swipeDispatched=$dispatched")
             } else if (Prefs.isDebugLogEnabled(this)) {
                 val now = System.currentTimeMillis()
@@ -391,6 +396,18 @@ class FbAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun isNodeVisibleOnScreen(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        val dm = resources?.displayMetrics ?: return true
+        val bounds = android.graphics.Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        return bounds.right > 0 &&
+            bounds.left < dm.widthPixels &&
+            bounds.bottom > 0 &&
+            bounds.top < dm.heightPixels
+    }
+
     private fun searchForCloseButton(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
         if (depth > 8) return null
         val desc = node.contentDescription?.toString()
@@ -407,6 +424,18 @@ class FbAccessibilityService : AccessibilityService() {
             safeRecycle(child)
         }
         return null
+    }
+
+    private fun isNodeVisibleOnScreen(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        val dm = resources?.displayMetrics ?: return true
+        val bounds = android.graphics.Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        return bounds.right > 0 &&
+            bounds.left < dm.widthPixels &&
+            bounds.bottom > 0 &&
+            bounds.top < dm.heightPixels
     }
 
     private fun isActionThrottled(): Boolean {
@@ -453,18 +482,18 @@ class FbAccessibilityService : AccessibilityService() {
             val node = queue.poll() ?: continue
             scanned++
 
-            // Check text and contentDescription as SEPARATE fields, not concatenated —
-            // this lets short labels like "Reels"/"Sponsored" require an exact match
-            // (see matchesKeyword) without a long post caption that merely mentions the
-            // word, or a hashtag like "#Reels" the creator added, triggering a false hit
-            // and causing the whole real post to get hidden.
-            val text = node.text?.toString()
-            val desc = node.contentDescription?.toString()
+            // Ignore off-screen or invisible nodes (e.g. ViewPager2 preloaded/previous
+            // pages on TikTok that stay in the Accessibility tree outside the viewport).
+            val isOnScreen = isNodeVisibleOnScreen(node)
 
-            val matched =
+            val text = if (isOnScreen) node.text?.toString() else null
+            val desc = if (isOnScreen) node.contentDescription?.toString() else null
+
+            val matched = isOnScreen && (
                 (reelsOn && (matchesAny(text, reelsKeywords) || matchesAny(desc, reelsKeywords))) ||
                 (friendOn && (matchesAny(text, friendKeywords) || matchesAny(desc, friendKeywords))) ||
                 (adsOn && (matchesAny(text, adKeywords) || matchesAny(desc, adKeywords)))
+            )
 
             if (matched) {
                 while (queue.isNotEmpty()) {
@@ -484,6 +513,18 @@ class FbAccessibilityService : AccessibilityService() {
             if (remaining !== root) safeRecycle(remaining)
         }
         return null
+    }
+
+    private fun isNodeVisibleOnScreen(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
+        val dm = resources?.displayMetrics ?: return true
+        val bounds = android.graphics.Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        return bounds.right > 0 &&
+            bounds.left < dm.widthPixels &&
+            bounds.bottom > 0 &&
+            bounds.top < dm.heightPixels
     }
 
     /**
