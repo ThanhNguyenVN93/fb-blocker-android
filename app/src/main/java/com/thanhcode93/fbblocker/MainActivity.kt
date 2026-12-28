@@ -1,5 +1,6 @@
 package com.thanhcode93.fbblocker
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -58,7 +59,7 @@ class MainActivity : AppCompatActivity() {
     private fun isAccessibilityServiceEnabled(): Boolean {
         val am = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
         val enabledServices = am.getEnabledAccessibilityServiceList(
-            AccessibilityManager.FEEDBACK_ALL_MASK
+            AccessibilityServiceInfo.FEEDBACK_ALL_MASK
         )
         return enabledServices.any { it.resolveInfo.serviceInfo.packageName == packageName }
     }
