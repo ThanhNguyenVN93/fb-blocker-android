@@ -2,10 +2,12 @@ package com.thanhcode93.fbblocker
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -95,6 +97,62 @@ class MainActivity : AppCompatActivity() {
             DebugLog.clear(this)
             refreshLogView()
             Toast.makeText(this, "Đã xóa log", Toast.LENGTH_SHORT).show()
+        }
+
+        binding.btnReportIssue.setOnClickListener {
+            openGitHubIssueWithLog()
+        }
+    }
+
+    private fun openGitHubIssueWithLog() {
+        val fullLog = DebugLog.readAll(this)
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("FBBlocker Log", fullLog))
+
+        val versionName = try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
+        } catch (_: Exception) {
+            "unknown"
+        }
+
+        val logLines = fullLog.lines()
+        val trimmedLog = logLines.takeLast(50).joinToString("\n").takeLast(2200)
+        val body = buildString {
+            appendLine("### Thông tin thiết bị")
+            appendLine("- App: FB Blocker v$versionName")
+            appendLine("- Thiết bị: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("- Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("- Accessibility đang bật: ${isAccessibilityServiceEnabled()}")
+            appendLine()
+            appendLine("### Mô tả lỗi")
+            appendLine("(Gặp lỗi ở Facebook hay TikTok? Ở màn hình nào?)")
+            appendLine()
+            appendLine("### Log gần nhất")
+            appendLine("```")
+            appendLine(trimmedLog)
+            appendLine("```")
+        }
+
+        val issueUri = Uri.parse("https://github.com/ThanhNguyenVN93/fb-blocker-android/issues/new")
+            .buildUpon()
+            .appendQueryParameter("title", "[Bug] ")
+            .appendQueryParameter("body", body)
+            .build()
+
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, issueUri))
+            Toast.makeText(
+                this,
+                "Đã mở GitHub Issues (và copy đầy đủ log vào bộ nhớ tạm)",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "Không tìm thấy trình duyệt; đã copy log vào bộ nhớ tạm",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
