@@ -24,6 +24,17 @@ class FbAccessibilityService : AccessibilityService() {
         private const val MONITORED_PACKAGES_PREFIX = "com.facebook."
         private const val MIN_ACTION_INTERVAL_MS = 700L
         private const val MAX_NODES_TO_SCAN = 1200
+
+        /**
+         * How long (after normalization) a keyword can be before we stop requiring the
+         * WHOLE field to equal it and fall back to a substring search. Short labels like
+         * "Reels" or "Sponsored" are exactly what Facebook prints as a standalone
+         * header/attribution line, so requiring an exact match avoids hitting that same
+         * word mentioned inside a long post caption or hashtag (e.g. a page's own post
+         * ending in "...#Reels"). Longer, distinctive phrases ("People You May Know") are
+         * safe to substring-match since they essentially never occur inside unrelated text.
+         */
+        private const val EXACT_MATCH_MAX_LENGTH = 20
     }
 
     private var lastActionAtMs = 0L
@@ -206,17 +217,6 @@ class FbAccessibilityService : AccessibilityService() {
         }
         return false
     }
-
-    /**
-     * How long (after normalization) a keyword can be before we stop requiring the WHOLE
-     * field to equal it and fall back to a substring search. Short labels like "Reels" or
-     * "Sponsored" are exactly what Facebook prints as a standalone header/attribution line,
-     * so requiring an exact match avoids hitting that same word mentioned inside a long
-     * post caption or hashtag (e.g. a page's own post ending in "...#Reels"). Longer,
-     * distinctive phrases ("People You May Know") are safe to substring-match since they
-     * essentially never occur inside unrelated text.
-     */
-    private const val EXACT_MATCH_MAX_LENGTH = 20
 
     private fun matchesAny(field: String?, needles: List<String>): Boolean {
         if (field.isNullOrBlank()) return false
