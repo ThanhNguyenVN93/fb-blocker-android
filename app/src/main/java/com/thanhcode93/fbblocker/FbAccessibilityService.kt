@@ -80,6 +80,22 @@ class FbAccessibilityService : AccessibilityService() {
     /** Walks the visible node tree; if a target block is found, scroll (or back) past it. */
     private fun scanAndSkip() {
         val root = rootInActiveWindow ?: return
+
+        // Click-event detection (handleClick) is unreliable: some OEM ROMs / FB builds
+        // don't fire a usable click event for the bottom-nav icon, or the "Reels" label
+        // lives on a CHILD view, not the clicked node itself, so the old check silently
+        // missed it. This is a much sturdier, state-based check instead: whenever the
+        // screen content changes, look for whichever bottom-nav tab is currently marked
+        // "selected" — if its label is "Reels", we are now ON the Reels tab, so just
+        // press Back immediately, regardless of whether/how the click was detected.
+        if (Prefs.isReelsTabBlocked(this) && isReelsTabSelected(root)) {
+            if (!throttled()) {
+                Log.d(TAG, "Reels tab is the active tab -> back")
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+            return
+        }
+
         val reelsOn = Prefs.isReelsFeedBlocked(this)
         val friendOn = Prefs.isFriendSuggestBlocked(this)
         val adsOn = Prefs.isAdsBlocked(this)
@@ -214,6 +230,46 @@ class FbAccessibilityService : AccessibilityService() {
             }
             current = current.parent
             hops++
+        }
+        return false
+    }
+
+    /**
+     * BFS for any node that is currently marked "selected" (how Android marks the active
+     * item in a tab bar / bottom nav) whose own label — or an immediate child's label, since
+     * the icon and its "Reels" text are often separate views inside the same tab item — is
+     * exactly "Reels".
+     */
+    private fun isReelsTabSelected(root: AccessibilityNodeInfo): Boolean {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var scanned = 0
+        while (queue.isNotEmpty() && scanned < MAX_NODES_TO_SCAN) {
+            val node = queue.poll() ?: continue
+            scanned++
+            if (node.isSelected && labelOrChildLabelMatches(node, "Reels")) {
+                return true
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return false
+    }
+
+    private fun labelOrChildLabelMatches(node: AccessibilityNodeInfo, keyword: String): Boolean {
+        if (matchesKeyword(node.text?.toString(), keyword) ||
+            matchesKeyword(node.contentDescription?.toString(), keyword)
+        ) {
+            return true
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (matchesKeyword(child.text?.toString(), keyword) ||
+                matchesKeyword(child.contentDescription?.toString(), keyword)
+            ) {
+                return true
+            }
         }
         return false
     }
