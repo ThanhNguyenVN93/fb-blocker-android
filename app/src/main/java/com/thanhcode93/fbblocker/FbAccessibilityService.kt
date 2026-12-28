@@ -1,10 +1,16 @@
 package com.thanhcode93.fbblocker
 
 import android.accessibilityservice.AccessibilityService
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import java.text.Normalizer
 import java.util.ArrayDeque
 
@@ -36,6 +42,9 @@ class FbAccessibilityService : AccessibilityService() {
          * safe to substring-match since they essentially never occur inside unrelated text.
          */
         private const val EXACT_MATCH_MAX_LENGTH = 20
+
+        private const val STATUS_CHANNEL_ID = "fbblocker_status"
+        private const val STATUS_NOTIFICATION_ID = 1001
     }
 
     private var lastActionAtMs = 0L
@@ -44,18 +53,63 @@ class FbAccessibilityService : AccessibilityService() {
      * Called by Android the moment the system actually turns this service ON — whether the
      * user flipped "Use FB Blocker" in Settings, or used the Accessibility Button/shortcut
      * (the floating icon). This is the OS's own real on/off switch, not something the app
-     * can fake, so confirming it with a toast tells the user the true current state without
-     * having to open Settings to check.
+     * can fake, so confirming it with a visible status lets the user see the true current
+     * state without having to open Settings to check.
+     *
+     * We show BOTH a Toast and a short auto-dismissing Notification: MIUI/HyperOS and some
+     * other OEM ROMs silently swallow Toasts from an app/service that isn't in the
+     * foreground unless the user has separately granted "Display pop-up windows while
+     * running in the background" — a notification is not subject to that restriction, so it
+     * is the reliable one.
      */
     override fun onServiceConnected() {
         super.onServiceConnected()
-        Toast.makeText(this, "FB Blocker: Đã bật", Toast.LENGTH_SHORT).show()
+        showStatusToast("FB Blocker: Đã bật")
+        showStatusNotification("FB Blocker: Đã bật")
     }
 
     /** Called when the system turns this service OFF (Settings toggle or the shortcut). */
-    override fun onUnbind(intent: android.content.Intent?): Boolean {
-        Toast.makeText(this, "FB Blocker: Đã tắt", Toast.LENGTH_SHORT).show()
+    override fun onUnbind(intent: Intent?): Boolean {
+        showStatusToast("FB Blocker: Đã tắt")
+        showStatusNotification("FB Blocker: Đã tắt")
         return super.onUnbind(intent)
+    }
+
+    private fun showStatusToast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showStatusNotification(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val existing = manager.getNotificationChannel(STATUS_CHANNEL_ID)
+            if (existing == null) {
+                val channel = NotificationChannel(
+                    STATUS_CHANNEL_ID,
+                    "Trạng thái FB Blocker",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Báo khi FB Blocker được bật/tắt"
+                    setSound(null, null)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+
+        val notification = NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setContentTitle(message)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setAutoCancel(true)
+            .setTimeoutAfter(4000L)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(this).notify(STATUS_NOTIFICATION_ID, notification)
+        } catch (e: SecurityException) {
+            // POST_NOTIFICATIONS not granted on Android 13+ — the Toast above is the fallback.
+            Log.d(TAG, "Notification permission not granted, skipping status notification")
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
