@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,8 +26,27 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload APK (artifact)
         uses: actions/upload-artifact@v4
         with:
           name: fbblocker-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish APK to dist branch
+        run: |
+          mkdir -p /tmp/apk-out
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/apk-out/FBBlocker-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin dist || true
+          if git show-ref --verify --quiet refs/remotes/origin/dist; then
+            git checkout -B dist origin/dist
+          else
+            git checkout --orphan dist
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp /tmp/apk-out/FBBlocker-debug.apk .
+          echo "Built from commit ${GITHUB_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ)" > BUILD_INFO.txt
+          git add FBBlocker-debug.apk BUILD_INFO.txt
+          git commit -m "Build APK from ${GITHUB_SHA}" --allow-empty
+          git push origin dist --force
