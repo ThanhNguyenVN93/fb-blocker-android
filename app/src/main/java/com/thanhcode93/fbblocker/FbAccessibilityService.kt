@@ -111,12 +111,28 @@ class FbAccessibilityService : AccessibilityService() {
         return null
     }
 
+    /**
+     * Class name fragments that indicate a top-level tab/page switcher rather than a feed
+     * list. Facebook's bottom nav bar (Home/Reels/Marketplace/Notifications/Menu) sits
+     * inside one of these, and it is ALSO where the literal word "Reels" lives (the tab
+     * label), so a naive "find nearest scrollable ancestor" can grab the tab pager instead
+     * of the feed and "scroll forward" = switch to the Reels tab. We refuse to act on these.
+     */
+    private val unsafeScrollableClassFragments = listOf(
+        "pager", "tabhost", "bottomnavigation", "tablayout"
+    )
+
     /** Walks up from the matched node to find a scrollable container and scroll it forward. */
     private fun scrollNearestAncestor(node: AccessibilityNodeInfo): Boolean {
         var current: AccessibilityNodeInfo? = node
         var hops = 0
         while (current != null && hops < 15) {
             if (current.isScrollable) {
+                val className = current.className?.toString()?.lowercase() ?: ""
+                if (unsafeScrollableClassFragments.any { className.contains(it) }) {
+                    Log.d(TAG, "Refusing to scroll unsafe container: $className")
+                    return false
+                }
                 return current.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             }
             current = current.parent
