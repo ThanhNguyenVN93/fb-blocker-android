@@ -595,9 +595,13 @@ class FbAccessibilityService : AccessibilityService() {
 
     private fun matchesKeyword(field: String?, needle: String): Boolean {
         if (field.isNullOrBlank() || needle.isBlank()) return false
+        val trimmedNeedle = needle.trim()
+        val forceContains = trimmedNeedle.startsWith("*")
+        val cleanNeedle = if (forceContains) trimmedNeedle.removePrefix("*").trim() else trimmedNeedle
+        if (cleanNeedle.isEmpty()) return false
         val normalizedField = normalize(field.trim())
-        val normalizedNeedle = normalize(needle.trim())
-        return if (normalizedNeedle.length <= EXACT_MATCH_MAX_LENGTH) {
+        val normalizedNeedle = normalize(cleanNeedle)
+        return if (!forceContains && normalizedNeedle.length <= EXACT_MATCH_MAX_LENGTH) {
             normalizedField == normalizedNeedle
         } else {
             normalizedField.contains(normalizedNeedle)

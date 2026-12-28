@@ -128,7 +128,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Từ khoá nhận diện quảng cáo TikTok (mỗi dòng một từ):" />
+            android:text="Từ khoá nhận diện quảng cáo TikTok (mỗi dòng một từ, thêm * ở đầu để tìm chứa):" />
 
         <EditText
             android:id="@+id/etTikTokAdKeywords"
@@ -143,6 +143,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Lưu cài đặt" />
+
+        <Button
+            android:id="@+id/btnResetKeywords"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Khôi phục từ khóa mặc định" />
 
         <View
             android:layout_width="match_parent"

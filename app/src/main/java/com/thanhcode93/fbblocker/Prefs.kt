@@ -51,7 +51,10 @@ object Prefs {
         "Promoted",
         "Paid partnership",
         "Quan hệ đối tác trả phí",
-        "Slide left to learn more"
+        "Slide left to learn more",
+        "*Free shipping",
+        "*Price drop:",
+        "*Miễn phí vận chuyển"
     )
 
     private fun prefs(ctx: Context) =
@@ -130,6 +133,15 @@ object Prefs {
             .putString(KEY_FRIEND_KEYWORDS, friendRaw)
             .putString(KEY_AD_KEYWORDS, adRaw)
             .putString(KEY_TIKTOK_AD_KEYWORDS, tiktokAdRaw)
+            .apply()
+    }
+
+    fun resetKeywordsToDefaults(ctx: Context) {
+        prefs(ctx).edit()
+            .remove(KEY_REELS_KEYWORDS)
+            .remove(KEY_FRIEND_KEYWORDS)
+            .remove(KEY_AD_KEYWORDS)
+            .remove(KEY_TIKTOK_AD_KEYWORDS)
             .apply()
     }
 }

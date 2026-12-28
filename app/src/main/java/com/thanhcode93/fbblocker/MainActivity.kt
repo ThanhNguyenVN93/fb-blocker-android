@@ -71,6 +71,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Đã lưu cài đặt", Toast.LENGTH_SHORT).show()
         }
 
+        binding.btnResetKeywords.setOnClickListener {
+            Prefs.resetKeywordsToDefaults(this)
+            binding.etReelsKeywords.setText(Prefs.getReelsKeywords(this).joinToString("\n"))
+            binding.etFriendKeywords.setText(Prefs.getFriendKeywords(this).joinToString("\n"))
+            binding.etAdKeywords.setText(Prefs.getAdKeywords(this).joinToString("\n"))
+            binding.etTikTokAdKeywords.setText(Prefs.getTikTokAdKeywords(this).joinToString("\n"))
+            Toast.makeText(this, "Đã khôi phục từ khóa mặc định", Toast.LENGTH_SHORT).show()
+        }
+
         binding.btnRefreshLog.setOnClickListener {
             refreshLogView()
         }
