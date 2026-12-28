@@ -52,18 +52,16 @@ class FbAccessibilityService : AccessibilityService() {
     private fun handleClick(event: AccessibilityEvent) {
         if (!Prefs.isReelsTabBlocked(this)) return
 
-        val label = buildString {
-            event.text?.let { append(it.joinToString(" ")).append(' ') }
-            event.contentDescription?.let { append(it).append(' ') }
-            event.source?.let { source ->
-                source.text?.let { append(it).append(' ') }
-                source.contentDescription?.let { append(it) }
-            }
-        }
+        val candidates = listOfNotNull(
+            event.text?.joinToString(" "),
+            event.contentDescription?.toString(),
+            event.source?.text?.toString(),
+            event.source?.contentDescription?.toString()
+        )
 
-        if (containsAny(label, listOf("Reels"))) {
+        if (candidates.any { matchesKeyword(it, "Reels") }) {
             if (throttled()) return
-            Log.d(TAG, "Reels tab tapped -> back ($label)")
+            Log.d(TAG, "Reels tab tapped -> back ($candidates)")
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
     }
@@ -160,16 +158,17 @@ class FbAccessibilityService : AccessibilityService() {
             val node = queue.poll() ?: continue
             scanned++
 
-            val label = buildString {
-                node.text?.let { append(it).append(' ') }
-                node.contentDescription?.let { append(it) }
-            }
+            // Check text and contentDescription as SEPARATE fields, not concatenated —
+            // this lets short labels like "Reels"/"Sponsored" require an exact match
+            // (see matchesKeyword) without a long post caption that merely mentions the
+            // word, or a hashtag like "#Reels" the creator added, triggering a false hit
+            // and causing the whole real post to get hidden.
+            val text = node.text?.toString()
+            val desc = node.contentDescription?.toString()
 
-            if (label.isNotBlank()) {
-                if (reelsOn && containsAny(label, reelsKeywords)) return node
-                if (friendOn && containsAny(label, friendKeywords)) return node
-                if (adsOn && containsAny(label, adKeywords)) return node
-            }
+            if (reelsOn && (matchesAny(text, reelsKeywords) || matchesAny(desc, reelsKeywords))) return node
+            if (friendOn && (matchesAny(text, friendKeywords) || matchesAny(desc, friendKeywords))) return node
+            if (adsOn && (matchesAny(text, adKeywords) || matchesAny(desc, adKeywords))) return node
 
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { queue.add(it) }
@@ -208,10 +207,30 @@ class FbAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun containsAny(haystack: String, needles: List<String>): Boolean {
-        val normalizedHaystack = normalize(haystack)
-        return needles.any { needle ->
-            needle.isNotBlank() && normalizedHaystack.contains(normalize(needle))
+    /**
+     * How long (after normalization) a keyword can be before we stop requiring the WHOLE
+     * field to equal it and fall back to a substring search. Short labels like "Reels" or
+     * "Sponsored" are exactly what Facebook prints as a standalone header/attribution line,
+     * so requiring an exact match avoids hitting that same word mentioned inside a long
+     * post caption or hashtag (e.g. a page's own post ending in "...#Reels"). Longer,
+     * distinctive phrases ("People You May Know") are safe to substring-match since they
+     * essentially never occur inside unrelated text.
+     */
+    private const val EXACT_MATCH_MAX_LENGTH = 20
+
+    private fun matchesAny(field: String?, needles: List<String>): Boolean {
+        if (field.isNullOrBlank()) return false
+        return needles.any { matchesKeyword(field, it) }
+    }
+
+    private fun matchesKeyword(field: String?, needle: String): Boolean {
+        if (field.isNullOrBlank() || needle.isBlank()) return false
+        val normalizedField = normalize(field.trim())
+        val normalizedNeedle = normalize(needle.trim())
+        return if (normalizedNeedle.length <= EXACT_MATCH_MAX_LENGTH) {
+            normalizedField == normalizedNeedle
+        } else {
+            normalizedField.contains(normalizedNeedle)
         }
     }
 
