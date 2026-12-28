@@ -36,6 +36,7 @@ object Prefs {
     )
 
     val DEFAULT_AD_KEYWORDS = listOf(
+        "Ad",
         "Sponsored",
         "Được tài trợ",
         "Quảng cáo",

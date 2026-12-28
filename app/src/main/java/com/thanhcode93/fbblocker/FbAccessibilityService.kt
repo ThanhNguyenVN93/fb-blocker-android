@@ -223,11 +223,13 @@ class FbAccessibilityService : AccessibilityService() {
                     } else {
                         safeRecycle(candidate)
                     }
+                    val hitText = hit.text?.toString()?.take(40)
+                    val hitDesc = hit.contentDescription?.toString()?.take(40)
                     val acted = if (closeButton != null) {
                         closeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     } else if (scrollNearestAncestor(hit)) {
                         true
-                    } else if (adsOn && isInStoryViewer(root, hit)) {
+                    } else if (adsOn && isInStoryViewer(root)) {
                         val swiped = performSwipeLeftGesture()
                         DebugLog.log(this, "FB STORY_AD swipeLeft=$swiped")
                         swiped
@@ -237,6 +239,10 @@ class FbAccessibilityService : AccessibilityService() {
                     if (acted) {
                         recordAction()
                     }
+                    DebugLog.log(
+                        this,
+                        "FB HIT text=\"$hitText\" desc=\"$hitDesc\" close=${closeButton != null} acted=$acted"
+                    )
                     Log.d(TAG, "Match found, usedCloseButton=${closeButton != null}, acted=$acted")
                 } finally {
                     safeRecycle(closeButton)
@@ -347,31 +353,11 @@ class FbAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Checks whether [hit] is inside a full-screen Facebook Story viewer (has a pager
-     * ancestor and no bottom navigation bar visible at the bottom of the screen).
+     * Checks whether we are in a full-screen Facebook Story viewer (no bottom navigation
+     * bar visible at the bottom of the screen).
      */
-    private fun isInStoryViewer(root: AccessibilityNodeInfo, hit: AccessibilityNodeInfo): Boolean {
-        if (!hasPagerAncestor(hit)) return false
+    private fun isInStoryViewer(root: AccessibilityNodeInfo): Boolean {
         return !hasBottomNavBar(root)
-    }
-
-    private fun hasPagerAncestor(node: AccessibilityNodeInfo): Boolean {
-        var current: AccessibilityNodeInfo? = node.parent
-        var hops = 0
-        while (current != null && hops < 15) {
-            val className = current.className?.toString()?.lowercase() ?: ""
-            val isPager = className.contains("pager")
-            val next = current.parent
-            safeRecycle(current)
-            if (isPager) {
-                safeRecycle(next)
-                return true
-            }
-            current = next
-            hops++
-        }
-        safeRecycle(current)
-        return false
     }
 
     private fun hasBottomNavBar(root: AccessibilityNodeInfo): Boolean {
