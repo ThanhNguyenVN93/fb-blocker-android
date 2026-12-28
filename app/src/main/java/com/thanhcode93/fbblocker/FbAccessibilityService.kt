@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import java.text.Normalizer
 import java.util.ArrayDeque
 
@@ -38,6 +39,24 @@ class FbAccessibilityService : AccessibilityService() {
     }
 
     private var lastActionAtMs = 0L
+
+    /**
+     * Called by Android the moment the system actually turns this service ON — whether the
+     * user flipped "Use FB Blocker" in Settings, or used the Accessibility Button/shortcut
+     * (the floating icon). This is the OS's own real on/off switch, not something the app
+     * can fake, so confirming it with a toast tells the user the true current state without
+     * having to open Settings to check.
+     */
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        Toast.makeText(this, "FB Blocker: Đã bật", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Called when the system turns this service OFF (Settings toggle or the shortcut). */
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        Toast.makeText(this, "FB Blocker: Đã tắt", Toast.LENGTH_SHORT).show()
+        return super.onUnbind(intent)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
