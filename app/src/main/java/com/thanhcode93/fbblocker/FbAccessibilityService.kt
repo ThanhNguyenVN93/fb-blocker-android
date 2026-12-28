@@ -396,18 +396,6 @@ class FbAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun isNodeVisibleOnScreen(node: AccessibilityNodeInfo): Boolean {
-        if (!node.isVisibleToUser) return false
-        val dm = resources?.displayMetrics ?: return true
-        val bounds = android.graphics.Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds.width() <= 0 || bounds.height() <= 0) return false
-        return bounds.right > 0 &&
-            bounds.left < dm.widthPixels &&
-            bounds.bottom > 0 &&
-            bounds.top < dm.heightPixels
-    }
-
     private fun searchForCloseButton(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
         if (depth > 8) return null
         val desc = node.contentDescription?.toString()
@@ -424,18 +412,6 @@ class FbAccessibilityService : AccessibilityService() {
             safeRecycle(child)
         }
         return null
-    }
-
-    private fun isNodeVisibleOnScreen(node: AccessibilityNodeInfo): Boolean {
-        if (!node.isVisibleToUser) return false
-        val dm = resources?.displayMetrics ?: return true
-        val bounds = android.graphics.Rect()
-        node.getBoundsInScreen(bounds)
-        if (bounds.width() <= 0 || bounds.height() <= 0) return false
-        return bounds.right > 0 &&
-            bounds.left < dm.widthPixels &&
-            bounds.bottom > 0 &&
-            bounds.top < dm.heightPixels
     }
 
     private fun isActionThrottled(): Boolean {
