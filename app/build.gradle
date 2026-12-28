@@ -11,8 +11,8 @@ android {
         applicationId "com.thanhcode93.fbblocker"
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
     }
 
     // Fixed debug signing key (checked into the repo as app/debug.keystore) so every CI

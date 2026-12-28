@@ -66,9 +66,54 @@ class FbAccessibilityService : AccessibilityService() {
         val hit = findFirstMatch(root, reelsOn, friendOn, reelsKeywords, friendKeywords)
         if (hit != null) {
             if (throttled()) return
-            val scrolled = scrollNearestAncestor(hit)
-            Log.d(TAG, "Match found, scrolled=$scrolled")
+            // Prefer Facebook's own "Close/Hide" button for this section (it genuinely
+            // removes the whole block) over scrolling, which can land on a nested
+            // horizontal carousel inside the block and just slide its thumbnails sideways
+            // while the section itself stays fully visible.
+            val closeButton = findCloseButtonNear(hit)
+            val acted = if (closeButton != null) {
+                closeButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } else {
+                scrollNearestAncestor(hit)
+            }
+            Log.d(TAG, "Match found, usedCloseButton=${closeButton != null}, acted=$acted")
         }
+    }
+
+    private val closeButtonLabels = listOf("Close", "Đóng", "Hide", "Ẩn", "Remove", "Dismiss")
+
+    /**
+     * Facebook puts a "Close"/"X" control on most dismissible feed modules (Reels carousel,
+     * "People You May Know", etc.) that hides the whole section. We climb a few levels up
+     * from the matched text, then search each ancestor's subtree (bounded) for that button.
+     * This is tried before falling back to scrolling, since it is far more reliable.
+     */
+    private fun findCloseButtonNear(matchNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var container: AccessibilityNodeInfo? = matchNode
+        var hops = 0
+        while (container != null && hops < 6) {
+            val found = searchForCloseButton(container, 0)
+            if (found != null) return found
+            container = container.parent
+            hops++
+        }
+        return null
+    }
+
+    private fun searchForCloseButton(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 8) return null
+        val desc = node.contentDescription?.toString()
+        if (node.isClickable && desc != null &&
+            closeButtonLabels.any { desc.equals(it, ignoreCase = true) || desc.contains(it, ignoreCase = true) }
+        ) {
+            return node
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val res = searchForCloseButton(child, depth + 1)
+            if (res != null) return res
+        }
+        return null
     }
 
     private fun throttled(): Boolean {
