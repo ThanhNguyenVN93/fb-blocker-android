@@ -42,13 +42,28 @@ class FbAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    /** If the user just tapped the bottom-nav "Reels" tab, bounce them straight back out. */
+    /**
+     * If the user just tapped the bottom-nav "Reels" tab, bounce them straight back out.
+     * The nav icon is usually an ImageView/Button with only a contentDescription (no
+     * visible text), so we must check event.contentDescription AND the clicked node's own
+     * text/contentDescription — event.text alone (the old check) is empty for icon buttons
+     * and silently missed every tap.
+     */
     private fun handleClick(event: AccessibilityEvent) {
         if (!Prefs.isReelsTabBlocked(this)) return
-        val text = event.text?.joinToString(" ") ?: return
-        if (containsAny(text, listOf("Reels"))) {
+
+        val label = buildString {
+            event.text?.let { append(it.joinToString(" ")).append(' ') }
+            event.contentDescription?.let { append(it).append(' ') }
+            event.source?.let { source ->
+                source.text?.let { append(it).append(' ') }
+                source.contentDescription?.let { append(it) }
+            }
+        }
+
+        if (containsAny(label, listOf("Reels"))) {
             if (throttled()) return
-            Log.d(TAG, "Reels tab tapped -> back")
+            Log.d(TAG, "Reels tab tapped -> back ($label)")
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
     }
