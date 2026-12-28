@@ -1,7 +1,8 @@
 # FB Blocker (Android)
 
-Ứng dụng Android dùng **Accessibility Service** để tự động cuộn qua Reels và
-gợi ý kết bạn khi bạn đang dùng app Facebook, không cần root.
+Ứng dụng Android dùng **Accessibility Service** để tự động ẩn/cuộn qua Reels,
+gợi ý kết bạn, bài quảng cáo (Sponsored) trên Facebook và tự động lướt qua
+quảng cáo / video gắn giỏ hàng TikTok Shop trên TikTok, không cần root.
 
 ## Cách hoạt động / How it works
 
@@ -53,22 +54,35 @@ Android SDK nên không build sẵn APK được, chỉ chuẩn bị toàn bộ 
    sách → bật lên → xác nhận các cảnh báo của Android (đây là cơ chế chuẩn
    của Android cho mọi app Accessibility, không phải dấu hiệu bất thường).
 3. Quay lại app FB Blocker, trạng thái sẽ chuyển thành "đã bật".
-4. Bật/tắt 3 công tắc tuỳ ý:
+4. Bật/tắt các công tắc tuỳ ý:
    - Tự động cuộn qua Reels trong News Feed
    - Tự động thoát khi bấm vào tab Reels
    - Tự động cuộn qua gợi ý kết bạn
-5. Nếu sau này Facebook đổi chữ (ví dụ đổi "Reels" thành tên khác), sửa ô
-   từ khoá tương ứng rồi bấm **"Lưu cài đặt"**.
-6. Mở app Facebook như bình thường để thấy hiệu quả.
+   - Tự động ẩn bài quảng cáo (Sponsored)
+   - Tự động lướt qua quảng cáo TikTok
+   - Ghi log ẩn (chỉ bật khi cần gỡ lỗi từ khóa)
+5. Nếu sau này Facebook hoặc TikTok đổi chữ, sửa ô từ khoá tương ứng
+   (có thể thêm dấu `*` ở đầu từ khoá để tìm chứa bên trong dòng, ví dụ `*Free shipping`)
+   rồi bấm **"Lưu cài đặt"** (hoặc bấm **"Khôi phục từ khóa mặc định"** sau khi cập nhật app).
+6. Mở app Facebook / TikTok như bình thường để thấy hiệu quả.
+
+### Lưu ý cho máy Xiaomi (MIUI / HyperOS)
+
+Để Accessibility Service không bị tắt (*"Not working"*) khi dọn đa nhiệm:
+1. Mở màn hình đa nhiệm → nhấn giữ thẻ **FB Blocker** → bấm **ổ khóa (Lock)**.
+2. Vào **Cài đặt → Ứng dụng → Quản lý ứng dụng → FB Blocker**:
+   - Bật **Tự khởi chạy (Autostart)**.
+   - **Tiết kiệm pin (Battery saver)** → chọn **Không hạn chế (No restrictions)**.
 
 ## Cấu trúc project
 
 ```
 FBBlocker/
   app/src/main/java/com/thanhcode93/fbblocker/
-    MainActivity.kt              # màn hình cài đặt
-    FbAccessibilityService.kt    # logic dò & chặn
+    MainActivity.kt              # màn hình cài đặt & xem log
+    FbAccessibilityService.kt    # logic dò & chặn (Facebook + TikTok)
     Prefs.kt                     # lưu/đọc cấu hình (SharedPreferences)
+    DebugLog.kt                  # ghi log nội bộ khi bật gỡ lỗi
   app/src/main/res/
     layout/activity_main.xml
     xml/accessibility_service_config.xml

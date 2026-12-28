@@ -76,7 +76,7 @@ object Prefs {
         prefs(ctx).getBoolean(KEY_BLOCK_TIKTOK_ADS, true)
 
     fun isDebugLogEnabled(ctx: Context) =
-        prefs(ctx).getBoolean(KEY_DEBUG_LOG_ENABLED, true)
+        prefs(ctx).getBoolean(KEY_DEBUG_LOG_ENABLED, false)
 
     fun setFlags(
         ctx: Context,
