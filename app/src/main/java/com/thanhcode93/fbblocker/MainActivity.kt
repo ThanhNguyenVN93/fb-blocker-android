@@ -38,9 +38,11 @@ class MainActivity : AppCompatActivity() {
         binding.swReelsTab.isChecked = Prefs.isReelsTabBlocked(this)
         binding.swFriendSuggest.isChecked = Prefs.isFriendSuggestBlocked(this)
         binding.swAds.isChecked = Prefs.isAdsBlocked(this)
+        binding.swTikTokAds.isChecked = Prefs.isTikTokAdsBlocked(this)
         binding.etReelsKeywords.setText(Prefs.getReelsKeywords(this).joinToString("\n"))
         binding.etFriendKeywords.setText(Prefs.getFriendKeywords(this).joinToString("\n"))
         binding.etAdKeywords.setText(Prefs.getAdKeywords(this).joinToString("\n"))
+        binding.etTikTokAdKeywords.setText(Prefs.getTikTokAdKeywords(this).joinToString("\n"))
 
         binding.btnOpenSettings.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -52,13 +54,15 @@ class MainActivity : AppCompatActivity() {
                 binding.swReelsFeed.isChecked,
                 binding.swReelsTab.isChecked,
                 binding.swFriendSuggest.isChecked,
-                binding.swAds.isChecked
+                binding.swAds.isChecked,
+                binding.swTikTokAds.isChecked
             )
             Prefs.setKeywords(
                 this,
                 binding.etReelsKeywords.text.toString(),
                 binding.etFriendKeywords.text.toString(),
-                binding.etAdKeywords.text.toString()
+                binding.etAdKeywords.text.toString(),
+                binding.etTikTokAdKeywords.text.toString()
             )
             Toast.makeText(this, "Đã lưu cài đặt", Toast.LENGTH_SHORT).show()
         }

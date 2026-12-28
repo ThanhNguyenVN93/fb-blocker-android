@@ -1,9 +1,11 @@
 package com.thanhcode93.fbblocker
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.graphics.Path
 import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -29,7 +31,12 @@ class FbAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "FbBlocker"
         private const val MONITORED_PACKAGES_PREFIX = "com.facebook."
+        private val TIKTOK_PACKAGES = setOf(
+            "com.zhiliaoapp.musically",
+            "com.ss.android.ugc.trill"
+        )
         private const val MIN_ACTION_INTERVAL_MS = 700L
+        private const val MIN_TIKTOK_ACTION_INTERVAL_MS = 1100L
         private const val MIN_SCAN_INTERVAL_MS = 200L
         private const val MAX_NODES_TO_SCAN = 1200
 
@@ -116,13 +123,22 @@ class FbAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
-        if (!pkg.startsWith(MONITORED_PACKAGES_PREFIX)) return
-
-        when (event.eventType) {
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> handleClick(event)
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> scanAndSkip()
+        when {
+            pkg.startsWith(MONITORED_PACKAGES_PREFIX) -> {
+                when (event.eventType) {
+                    AccessibilityEvent.TYPE_VIEW_CLICKED -> handleClick(event)
+                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED -> scanAndSkip()
+                }
+            }
+            pkg in TIKTOK_PACKAGES -> {
+                when (event.eventType) {
+                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED -> scanAndSkipTikTok()
+                }
+            }
         }
     }
 
@@ -220,6 +236,52 @@ class FbAccessibilityService : AccessibilityService() {
         } finally {
             safeRecycle(root)
         }
+    }
+
+    /** Scans TikTok's active window for ad labels and swipes up past the sponsored video. */
+    private fun scanAndSkipTikTok() {
+        if (!Prefs.isTikTokAdsBlocked(this)) return
+        if (System.currentTimeMillis() - lastActionAtMs < MIN_TIKTOK_ACTION_INTERVAL_MS) return
+        if (isScanThrottled()) return
+
+        val root = rootInActiveWindow ?: return
+        try {
+            val adKeywords = Prefs.getTikTokAdKeywords(this)
+            val hit = findFirstMatch(
+                root,
+                reelsOn = false,
+                friendOn = false,
+                adsOn = true,
+                reelsKeywords = emptyList(),
+                friendKeywords = emptyList(),
+                adKeywords = adKeywords
+            )
+            if (hit != null) {
+                if (hit !== root) safeRecycle(hit)
+                val dispatched = performSwipeUpGesture()
+                if (dispatched) {
+                    recordAction()
+                }
+                Log.d(TAG, "TikTok ad match found, swipeDispatched=$dispatched")
+            }
+        } finally {
+            safeRecycle(root)
+        }
+    }
+
+    /** Dispatches a vertical swipe-up gesture to advance past a TikTok video. */
+    private fun performSwipeUpGesture(): Boolean {
+        val dm = resources?.displayMetrics ?: return false
+        val x = dm.widthPixels / 2f
+        val startY = dm.heightPixels * 0.78f
+        val endY = dm.heightPixels * 0.22f
+        val path = Path().apply {
+            moveTo(x, startY)
+            lineTo(x, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 260L)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchGesture(gesture, null, null)
     }
 
     /**

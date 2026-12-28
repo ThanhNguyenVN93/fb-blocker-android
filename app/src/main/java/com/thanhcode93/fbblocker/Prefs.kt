@@ -13,9 +13,11 @@ object Prefs {
     private const val KEY_BLOCK_REELS_TAB = "block_reels_tab"
     private const val KEY_BLOCK_FRIEND_SUGGEST = "block_friend_suggest"
     private const val KEY_BLOCK_ADS = "block_ads"
+    private const val KEY_BLOCK_TIKTOK_ADS = "block_tiktok_ads"
     private const val KEY_REELS_KEYWORDS = "reels_keywords"
     private const val KEY_FRIEND_KEYWORDS = "friend_keywords"
     private const val KEY_AD_KEYWORDS = "ad_keywords"
+    private const val KEY_TIKTOK_AD_KEYWORDS = "tiktok_ad_keywords"
 
     val DEFAULT_REELS_KEYWORDS = listOf(
         "Reels",
@@ -40,6 +42,15 @@ object Prefs {
         "Bài viết được đề xuất"
     )
 
+    val DEFAULT_TIKTOK_AD_KEYWORDS = listOf(
+        "Sponsored",
+        "Được tài trợ",
+        "Quảng cáo",
+        "Promoted",
+        "Paid partnership",
+        "Quan hệ đối tác trả phí"
+    )
+
     private fun prefs(ctx: Context) =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -55,18 +66,23 @@ object Prefs {
     fun isAdsBlocked(ctx: Context) =
         prefs(ctx).getBoolean(KEY_BLOCK_ADS, true)
 
+    fun isTikTokAdsBlocked(ctx: Context) =
+        prefs(ctx).getBoolean(KEY_BLOCK_TIKTOK_ADS, true)
+
     fun setFlags(
         ctx: Context,
         reelsFeed: Boolean,
         reelsTab: Boolean,
         friendSuggest: Boolean,
-        ads: Boolean
+        ads: Boolean,
+        tiktokAds: Boolean
     ) {
         prefs(ctx).edit()
             .putBoolean(KEY_BLOCK_REELS_FEED, reelsFeed)
             .putBoolean(KEY_BLOCK_REELS_TAB, reelsTab)
             .putBoolean(KEY_BLOCK_FRIEND_SUGGEST, friendSuggest)
             .putBoolean(KEY_BLOCK_ADS, ads)
+            .putBoolean(KEY_BLOCK_TIKTOK_ADS, tiktokAds)
             .apply()
     }
 
@@ -88,11 +104,24 @@ object Prefs {
         return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    fun setKeywords(ctx: Context, reelsRaw: String, friendRaw: String, adRaw: String) {
+    fun getTikTokAdKeywords(ctx: Context): List<String> {
+        val raw = prefs(ctx).getString(KEY_TIKTOK_AD_KEYWORDS, null)
+            ?: return DEFAULT_TIKTOK_AD_KEYWORDS
+        return raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun setKeywords(
+        ctx: Context,
+        reelsRaw: String,
+        friendRaw: String,
+        adRaw: String,
+        tiktokAdRaw: String
+    ) {
         prefs(ctx).edit()
             .putString(KEY_REELS_KEYWORDS, reelsRaw)
             .putString(KEY_FRIEND_KEYWORDS, friendRaw)
             .putString(KEY_AD_KEYWORDS, adRaw)
+            .putString(KEY_TIKTOK_AD_KEYWORDS, tiktokAdRaw)
             .apply()
     }
 }

@@ -2,6 +2,7 @@
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
+    android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="150"
-    android:packageNames="com.facebook.katana,com.facebook.lite,com.facebook.mlite" />
+    android:packageNames="com.facebook.katana,com.facebook.lite,com.facebook.mlite,com.zhiliaoapp.musically,com.ss.android.ugc.trill" />
