@@ -32,18 +32,31 @@ class ForegroundAppWatcherService : Service() {
         private const val CHANNEL_ID = "fbblocker_watcher"
         private const val NOTIFICATION_ID = 1002
         private const val POLL_INTERVAL_MS = 1000L
-        private const val QUERY_WINDOW_MS = 10_000L
+
+        // On startup we don't yet know what's in the foreground (no "change" event has
+        // happened since we started listening), so the very first query looks back this far
+        // to pick up whatever app the user is already sitting in.
+        private const val INITIAL_LOOKBACK_MS = 60_000L
     }
 
     private var pollThread: Thread? = null
     @Volatile private var running = false
     @Volatile private var weEnabledIt = false
 
+    // Foreground-app tracking is event-based, not a fresh snapshot each tick: if the user
+    // just sits inside one app, Android emits no new event at all, and a short fixed lookback
+    // window would then see "nothing" and wrongly conclude the user left. So we remember the
+    // last app a MOVE_TO_FOREGROUND/ACTIVITY_RESUMED event named, and only ever change it when
+    // a newer such event actually appears; silence between ticks means "no change", not "gone".
+    private var lastKnownForegroundPackage: String? = null
+    private var lastEventQueryTime: Long = 0L
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         startForeground(NOTIFICATION_ID, buildNotification("Đang theo dõi app đang mở…"))
+        lastEventQueryTime = System.currentTimeMillis() - INITIAL_LOOKBACK_MS
         startPolling()
     }
 
@@ -87,7 +100,7 @@ class ForegroundAppWatcherService : Service() {
             stopSelf()
             return
         }
-        val fg = currentForegroundPackage()
+        val fg = updateAndGetForegroundPackage()
         val shouldBeOn = fg != null && fg in MonitoredApps.PACKAGES
         if (shouldBeOn && !weEnabledIt) {
             if (AccessibilitySecureSettings.enableOurs(this)) {
@@ -117,26 +130,39 @@ class ForegroundAppWatcherService : Service() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    private fun currentForegroundPackage(): String? {
+    /**
+     * Incrementally advances the event query window from where the last call left off and,
+     * if any MOVE_TO_FOREGROUND/ACTIVITY_RESUMED event appeared in that slice, updates
+     * [lastKnownForegroundPackage] to the newest one. If no such event appeared (the user has
+     * simply stayed in the same app since the last tick), the previously known package is kept
+     * as-is — a quiet window must never be read as "no app in front".
+     */
+    private fun updateAndGetForegroundPackage(): String? {
         if (!hasUsageAccess()) return null
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        val begin = end - QUERY_WINDOW_MS
+        val begin = lastEventQueryTime
+        lastEventQueryTime = end
+        if (begin >= end) return lastKnownForegroundPackage
+
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val events = usm.queryEvents(begin, end)
         val event = UsageEvents.Event()
-        var lastPkg: String? = null
-        var lastTime = 0L
+        var newestTime = 0L
+        var newestPkg: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             val isForegroundEvent = event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                     event.eventType == UsageEvents.Event.ACTIVITY_RESUMED)
-            if (isForegroundEvent && event.timeStamp >= lastTime) {
-                lastTime = event.timeStamp
-                lastPkg = event.packageName
+            if (isForegroundEvent && event.timeStamp >= newestTime) {
+                newestTime = event.timeStamp
+                newestPkg = event.packageName
             }
         }
-        return lastPkg
+        if (newestPkg != null) {
+            lastKnownForegroundPackage = newestPkg
+        }
+        return lastKnownForegroundPackage
     }
 
     private fun buildNotification(text: String): Notification {
