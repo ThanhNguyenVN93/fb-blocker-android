@@ -15,6 +15,7 @@ object Prefs {
     private const val KEY_BLOCK_ADS = "block_ads"
     private const val KEY_BLOCK_TIKTOK_ADS = "block_tiktok_ads"
     private const val KEY_DEBUG_LOG_ENABLED = "debug_log_enabled"
+    private const val KEY_AUTO_TOGGLE_ENABLED = "auto_toggle_enabled"
     private const val KEY_REELS_KEYWORDS = "reels_keywords"
     private const val KEY_FRIEND_KEYWORDS = "friend_keywords"
     private const val KEY_AD_KEYWORDS = "ad_keywords"
@@ -80,6 +81,15 @@ object Prefs {
 
     fun isDebugLogEnabled(ctx: Context) =
         prefs(ctx).getBoolean(KEY_DEBUG_LOG_ENABLED, false)
+
+    /** Master switch for the "auto turn Accessibility on/off at the OS level based on the
+     * foreground app" feature (needs WRITE_SECURE_SETTINGS + Usage access, see MainActivity). */
+    fun isAutoToggleEnabled(ctx: Context) =
+        prefs(ctx).getBoolean(KEY_AUTO_TOGGLE_ENABLED, false)
+
+    fun setAutoToggleEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_AUTO_TOGGLE_ENABLED, enabled).apply()
+    }
 
     fun setFlags(
         ctx: Context,

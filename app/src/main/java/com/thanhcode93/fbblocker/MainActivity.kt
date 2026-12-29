@@ -2,14 +2,17 @@ package com.thanhcode93.fbblocker
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.AppOpsManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
@@ -102,6 +105,85 @@ class MainActivity : AppCompatActivity() {
         binding.btnReportIssue.setOnClickListener {
             openGitHubIssueWithLog()
         }
+
+        binding.swAutoToggle.isChecked = Prefs.isAutoToggleEnabled(this)
+        binding.swAutoToggle.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                if (!hasUsageAccess() || !AccessibilitySecureSettings.hasWriteSecureSettings(this)) {
+                    binding.swAutoToggle.isChecked = false
+                    Toast.makeText(
+                        this,
+                        "Cần cấp đủ 2 quyền bên dưới trước khi bật",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    updateAutoToggleStatus()
+                    return@setOnCheckedChangeListener
+                }
+                Prefs.setAutoToggleEnabled(this, true)
+                startWatcherService()
+            } else {
+                Prefs.setAutoToggleEnabled(this, false)
+                stopService(Intent(this, ForegroundAppWatcherService::class.java))
+                // Leaving the OS accessibility toggle as whatever it currently is — the user
+                // can turn it off themselves via "Mở cài đặt Accessibility" if they want.
+            }
+            updateAutoToggleStatus()
+        }
+
+        binding.btnUsageAccess.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "Thiết bị không hỗ trợ màn hình này", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnGrantSecureSettings.setOnClickListener {
+            val command = "adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("ADB command", command))
+            Toast.makeText(
+                this,
+                "Đã copy lệnh. Cắm điện thoại vào máy tính (bật USB debugging), mở terminal và dán lệnh vào:\n$command",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun startWatcherService() {
+        val intent = Intent(this, ForegroundAppWatcherService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun updateAutoToggleStatus() {
+        val usageOk = hasUsageAccess()
+        val secureOk = AccessibilitySecureSettings.hasWriteSecureSettings(this)
+        binding.tvAutoToggleStatus.text = when {
+            !usageOk && !secureOk -> "Thiếu cả 2 quyền bên dưới"
+            !usageOk -> "Thiếu quyền Usage access (bước 1)"
+            !secureOk -> "Thiếu quyền WRITE_SECURE_SETTINGS (bước 2, cần ADB)"
+            Prefs.isAutoToggleEnabled(this) -> "Đã bật — đang tự động theo dõi FB/TikTok"
+            else -> "Đã đủ quyền — bật công tắc ở trên để kích hoạt"
+        }
     }
 
     private fun openGitHubIssueWithLog() {
@@ -159,6 +241,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateStatus()
+        updateAutoToggleStatus()
         refreshLogView()
     }
 
