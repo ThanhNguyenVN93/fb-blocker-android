@@ -31,7 +31,12 @@ class ForegroundAppWatcherService : Service() {
     companion object {
         private const val CHANNEL_ID = "fbblocker_watcher"
         private const val NOTIFICATION_ID = 1002
-        private const val POLL_INTERVAL_MS = 1000L
+        // Shorter than before (was 1000ms) to shrink the window in which switching straight
+        // from Facebook/TikTok into an app that checks for a running Accessibility service
+        // (many VN banking apps do, as a fraud/overlay-attack defense) could still see ours
+        // enabled. This narrows that window but — being a poll, not an instant callback — can
+        // never fully close it; see MainActivity's auto-toggle explanation text.
+        private const val POLL_INTERVAL_MS = 300L
 
         // On startup we don't yet know what's in the foreground (no "change" event has
         // happened since we started listening), so the very first query looks back this far

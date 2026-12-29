@@ -98,7 +98,7 @@
             android:layout_marginTop="4dp"
             android:textColor="#888888"
             android:textSize="12sp"
-            android:text="Cần 2 quyền đặc biệt bên dưới. Khi bật, app sẽ tự BẬT Accessibility (thật, ở Settings) khi bạn mở Facebook/TikTok, và tự TẮT khi bạn rời sang app khác." />
+            android:text="Cần 2 quyền đặc biệt bên dưới. Khi bật, app sẽ tự BẬT Accessibility (thật, ở Settings) khi bạn mở Facebook/TikTok, và tự TẮT khi bạn rời sang app khác (có độ trễ dưới 1 giây, không tức thời tuyệt đối). Lưu ý: nếu bạn bấm thẳng từ FB/TikTok sang app ngân hàng, app ngân hàng có thể kịp phát hiện Accessibility còn đang bật trong khoảnh khắc đó và cảnh báo — chỉ cần bấm tắt quyền theo hướng dẫn của app ngân hàng là đăng nhập được bình thường, không ảnh hưởng gì về sau." />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/swAutoToggle"
